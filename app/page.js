@@ -4,9 +4,11 @@ import './globals.css';
 import { useState, useEffect, useMemo } from 'react';
 import PlantForm from './components/PlantForm';
 import PlantCard from './components/PlantCard';
+import NotificationButton from './components/NotificationButton';
 
 export default function Home() {
   const [plants, setPlants] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [name, setName] = useState('');
   const [wateringFrequency, setWateringFrequency] = useState('');
   const [imageUrl, setImageUrl] = useState('');
@@ -20,6 +22,8 @@ export default function Home() {
       if (result.success) setPlants(result.data);
     } catch (error) {
       console.error('Failed to fetch plants:', error);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -130,11 +134,13 @@ export default function Home() {
   return (
     <div className="dashboard-container">
       <main className="main-content">
-        
+
         <header className="main-header">
           <h1>🌱 Happy Plants</h1>
           <p>לוח בקרה חכם למעקב השקיה</p>
         </header>
+
+        <NotificationButton />
 
         {!isFormOpen && (
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '32px' }}>
@@ -145,7 +151,7 @@ export default function Home() {
         )}
 
         {isFormOpen && (
-          <PlantForm 
+          <PlantForm
             onSubmit={handleSubmit}
             name={name}
             setName={setName}
@@ -159,14 +165,19 @@ export default function Home() {
         )}
 
         <div>
-          {plants.length === 0 ? (
+          {isLoading ? (
+            <div className="loading-state">
+              <div className="spinner" />
+              <p>טוען את הצמחים שלך... 🌱</p>
+            </div>
+          ) : plants.length === 0 ? (
             <div className="empty-state">
               <p>הגינה ריקה לחלוטין. הגיע הזמן להוסיף כמה חברים ירוקים! 🌱</p>
             </div>
           ) : (
             <div className="plants-grid">
               {sortedPlants.map((plant) => (
-                <PlantCard 
+                <PlantCard
                   key={plant._id}
                   plant={plant}
                   onWater={handleWaterPlant}

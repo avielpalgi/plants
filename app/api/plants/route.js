@@ -1,35 +1,30 @@
-import { setDefaultResultOrder } from 'dns';
-setDefaultResultOrder('ipv4first');
-
-import { MongoClient, ObjectId } from 'mongodb';
+import { ObjectId } from 'mongodb';
 import { NextResponse } from 'next/server';
+import clientPromise from '@/lib/mongodb';
 
-const uri = process.env.MONGODB_URI;
+// עוזר: מחזיר את אוסף הצמחים דרך החיבור המשותף (בלי להתחבר מחדש בכל בקשה)
+async function getPlantsCollection() {
+  const client = await clientPromise;
+  return client.db('happy_plants').collection('plants');
+}
 
 // 1. שליפת כל הצמחים
 export async function GET() {
-  const client = new MongoClient(uri);
   try {
-    await client.connect();
-    const db = client.db('happy_plants');
-    const plants = await db.collection('plants').find({}).toArray();
+    const plants = await (await getPlantsCollection()).find({}).toArray();
     return NextResponse.json({ success: true, data: plants });
   } catch (error) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  } finally {
-    await client.close();
   }
 }
 
 // 2. שמירת צמח חדש (מאתחל מערך היסטוריה עם תאריך היצירה)
 export async function POST(request) {
-  const client = new MongoClient(uri);
   try {
     const body = await request.json();
-    await client.connect();
-    const db = client.db('happy_plants');
-    
-    const result = await db.collection('plants').insertOne({
+    const collection = await getPlantsCollection();
+
+    const result = await collection.insertOne({
       name: body.name,
       wateringFrequency: Number(body.wateringFrequency),
       imageUrl: body.imageUrl || '',
@@ -40,14 +35,11 @@ export async function POST(request) {
     return NextResponse.json({ success: true, data: result }, { status: 201 });
   } catch (error) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  } finally {
-    await client.close();
   }
 }
 
 // 3. עדכון צמח (הוספת השקיה להיסטוריה או עריכת פרטים)
 export async function PATCH(request) {
-  const client = new MongoClient(uri);
   const { searchParams } = new URL(request.url);
   const id = searchParams.get('id');
 
@@ -60,14 +52,13 @@ export async function PATCH(request) {
     const text = await request.text();
     if (text) body = JSON.parse(text);
 
-    await client.connect();
-    const db = client.db('happy_plants');
-    
+    const collection = await getPlantsCollection();
+
     if (body.name) {
       // עריכת פרטי צמח רגילה
-      await db.collection('plants').updateOne(
+      await collection.updateOne(
         { _id: new ObjectId(id) },
-        { 
+        {
           $set: {
             name: body.name,
             wateringFrequency: Number(body.wateringFrequency),
@@ -77,15 +68,15 @@ export async function PATCH(request) {
       );
     } else {
       // לחיצה על "השקיתי" - דוחף תאריך חדש לראש מערך ההיסטוריה
-      await db.collection('plants').updateOne(
+      await collection.updateOne(
         { _id: new ObjectId(id) },
-        { 
-          $push: { 
-            wateringHistory: { 
-              $each: [new Date()], 
-              $position: 0 
-            } 
-          } 
+        {
+          $push: {
+            wateringHistory: {
+              $each: [new Date()],
+              $position: 0
+            }
+          }
         }
       );
     }
@@ -93,14 +84,11 @@ export async function PATCH(request) {
     return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  } finally {
-    await client.close();
   }
 }
 
 // 4. מחיקת צמח
 export async function DELETE(request) {
-  const client = new MongoClient(uri);
   const { searchParams } = new URL(request.url);
   const id = searchParams.get('id');
 
@@ -109,13 +97,10 @@ export async function DELETE(request) {
   }
 
   try {
-    await client.connect();
-    const db = client.db('happy_plants');
-    await db.collection('plants').deleteOne({ _id: new ObjectId(id) });
+    const collection = await getPlantsCollection();
+    await collection.deleteOne({ _id: new ObjectId(id) });
     return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  } finally {
-    await client.close();
   }
 }
